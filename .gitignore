@@ -1,1 +1,5 @@
 .rematch/
+__pycache__/
+.venv/
+*.i64
+*.jsonl
