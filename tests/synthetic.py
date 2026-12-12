@@ -1,6 +1,8 @@
 """Exercise DEFLATE boundaries without distributing any sample payloads."""
 import argparse
 import gzip
+import subprocess
+import zlib
 from pathlib import Path
 from random import Random
 
@@ -43,6 +45,29 @@ def random_case(seed):
     return level, data[:size]
 
 
+def check_decoder(encoder):
+    # Generate raw blocks separately to force all three legal block types.
+    payload = (b"overlap" * 18000 + bytes(range(256))) * 2
+    for level, strategy, kind in [(0, 0, 0), (6, zlib.Z_FIXED, 1), (6, 0, 2)]:
+        coder = zlib.compressobj(level, zlib.DEFLATED, -15, 8, strategy)
+        block = coder.compress(payload) + coder.flush()
+        if (block[0] >> 1) & 3 != kind:
+            raise ValueError(f"fixture failed to generate block type {kind}")
+        header = b"\x1f\x8b\x08\x1e" + bytes(6) + b"\x02\x00abname\0comment\0"
+        header += (zlib.crc32(header) & 65535).to_bytes(2, "little")
+        trailer = zlib.crc32(payload).to_bytes(4, "little") + len(payload).to_bytes(4, "little")
+        stream = header + block + trailer
+        if run(encoder, "-dc", data=stream) != payload:
+            raise ValueError(f"failed decoding block type {kind}")
+    for bad in (b"", stream[:9], stream[:-1], stream + stream,
+                header[:-2] + b"XX" + block + trailer,
+                header + b"\x07" + trailer, header + b"\x01\x01\0\0\0" + trailer,
+                stream[:-8] + bytes(8), stream[:-4] + bytes(4)):
+        proc = subprocess.run([encoder, "-dc"], input=bad, capture_output=True, timeout=10)
+        if proc.returncode != 1 or b"AddressSanitizer" in proc.stderr or b"runtime error:" in proc.stderr:
+            raise ValueError(f"unexpected failure behavior for {len(bad)}-byte input")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reference", type=Path)
@@ -57,11 +82,12 @@ def main():
         flags = ("-n", "-c", f"-{level}")
         candidate = run(encoder, *flags, data=data)
         expected = run(reference, *flags, data=data)
-        if candidate != expected or gzip.decompress(candidate) != data:
+        if candidate != expected or gzip.decompress(candidate) != data or run(encoder, "-dc", data=expected) != data:
             offset = next((i for i, (a, b) in enumerate(zip(candidate, expected)) if a != b),
                           min(len(candidate), len(expected)))
             raise ValueError(f"{name}, level {level}, {len(data)} bytes, mismatch at {offset}")
 
+    check_decoder(encoder)
     for index, data in enumerate(boundaries()):
         for level in range(1, 10):
             check(f"boundary {index}", level, data)

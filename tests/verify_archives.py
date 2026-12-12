@@ -1,24 +1,15 @@
 """Compare complete gzip -n streams, without depending on input archive metadata."""
 import argparse
 import gzip
-import hashlib
 import io
 import json
 from pathlib import Path
 import subprocess
 import tempfile
 
-from benchmark import ENV, measure, run
+from benchmark import BASE, DELIVERABLES, ENV, build, measure, record, run, sha, write
 
-BASE = Path(__file__).resolve().parents[1]
-SOURCES = sorted((BASE / "src").glob("*.cc"))
-DELIVERABLES = SOURCES + sorted((BASE / "src").glob("*.h"))
-TESTS = sorted((BASE / "tests").glob("*.py"))
 LIMIT = 64 * 1024 * 1024
-
-
-def sha(data):
-    return hashlib.sha256(data).hexdigest()
 
 
 def payload(path):
@@ -54,7 +45,8 @@ def trial(exe, target, paths, levels, repeats):
                     decoded_sha256=sha(data), matches=0, roundtrips=0, crc_rejections=0)
         for level in levels:
             flags = ("-n", "-c", f"-{level}")
-            candidate, reference, samples = measure(target, exe, data, flags, repeats)
+            candidate, reference, samples = measure(
+                target, exe, lambda program: run(program, *flags, data=data), repeats)
             offset = difference(reference, candidate)
             try:
                 valid = run(target, "-dc", data=candidate) == data
@@ -82,31 +74,17 @@ def trial(exe, target, paths, levels, repeats):
 
 
 def check(work, cli, result, rows):
-    def write(name, values):
-        out = work / (name + ".jsonl")
-        with out.open("x", encoding="utf-8") as stream:
-            for x in values:
-                stream.write(json.dumps(x, separators=(",", ":")) + "\n")
-        return out
-
-    write("details", rows)
-    timings = write("timings", (dict(key=[r["name"], r["level"]], **r["samples"]) for r in rows))
+    write(work, "details", rows)
+    timings = write(work, "timings", (dict(key=[r["name"], r["level"]], **r["samples"]) for r in rows))
 
     def observations(side):
         for row in rows:
             yield dict(name=row["name"], level=row["level"], sha256=row[side+"_sha256"],
                        size=row[side+"_size"], restored=side == "expected" or row["roundtrip"],
                        bad_crc_rejected=side == "expected" or row["bad_crc_rejected"])
-    expected = write("oracle", observations("expected"))
-    candidate = write("candidate", observations("candidate"))
-    run(cli, "init", work, "--reference", expected)
-    files = [part for path in DELIVERABLES for part in ("--source", path)]
-    files += [part for path in TESTS for part in ("--test-source", path)]
-    report = subprocess.run([cli, "check", work, "optimized", candidate, "--timings", timings, *files],
-                            capture_output=True, timeout=60)
-    if report.returncode not in (0, 1):
-        raise RuntimeError(report.stderr.decode())
-    summary = json.loads(report.stdout)
+    expected = write(work, "oracle", observations("expected"))
+    candidate = write(work, "candidate", observations("candidate"))
+    summary = record(cli, work, "optimized", expected, candidate, timings)
     result["language_check"] = summary["language_check"]["passed"]
     result["passed"] = summary["checks_passed"] and result["exact"] == result["total"]
     result["sources"] = {str(p.relative_to(BASE)): sha(p.read_bytes()) for p in DELIVERABLES}
@@ -146,8 +124,7 @@ def main():
             "--baseline", args.gzip.resolve(), "--criteria", BASE / "ACCEPTANCE.md")
         with tempfile.TemporaryDirectory(dir=work) as tmp:
             exe = Path(tmp) / "encode"
-            run("c++", "-std=c++17", "-O2", "-Wall", "-Wextra", "-Wpedantic", "-Werror",
-                *SOURCES, "-o", exe)
+            build(exe)
             result, rows = trial(exe, args.gzip.resolve(), args.archives, levels, args.repeats)
         check(work, args.rematch.resolve(), result, rows)
     for item in result["cases"]:

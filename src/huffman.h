@@ -1,6 +1,6 @@
 #pragma once
 
-#include "deflate.h"
+#include "codec.h"
 
 #include <algorithm>
 #include <array>

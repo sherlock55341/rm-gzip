@@ -1,4 +1,4 @@
-#include "deflate.h"
+#include "codec.h"
 #include "block.h"
 
 #include <cstring>
