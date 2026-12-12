@@ -1,5 +1,0 @@
-{
-  "implementation_languages": ["C", "C++"],
-  "test_languages": ["Python"],
-  "max_runtime_ratio": 2.0
-}

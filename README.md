@@ -48,4 +48,4 @@ build/rm-gzip -n -c -9 < archive.tar > repacked.tgz
 
 The tool buffers the input. Compression also buffers the output. Decompression keeps a sliding output window. A corrupt stream can produce partial output before the integrity check fails. Check the exit status before using the result. Success returns 0, data or I/O errors return 1, and unsupported options return 2.
 
-There is no in-place file replacement, tar extraction, recursive mode or concatenated-member support. See [development and testing](docs/testing.md) for the implementation, compatibility scope, performance measurements and [ReMatch](https://github.com/sherlock55341/ReMatch) workflow.
+There is no in-place file replacement, tar extraction, recursive mode or concatenated-member support.
