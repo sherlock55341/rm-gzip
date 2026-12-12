@@ -4,12 +4,13 @@ A small C++17 command-line tool that compresses data into a gzip file and decomp
 
 ## Build
 
-Use a C++17 compiler on Linux. From the project root, run
+On Linux with a C++17 compiler, run this command from the project root.
 
 ```sh
-mkdir -p build
-c++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror src/*.cc -o build/rm-gzip
+./build.sh
 ```
+
+The script creates `build/rm-gzip`. It uses `c++` by default. Set `CXX` to choose another compiler, for example `CXX=g++ ./build.sh`.
 
 ## Compress and decompress a file
 
