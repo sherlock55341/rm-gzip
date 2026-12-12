@@ -47,7 +47,9 @@ for i, n in cases:
 reference = store("oracle.jsonl", output)
 call(cli, "init", work, "--case", "header", "--stage", "byte8", "--key", "payload,setting",
      "--fields", "byte", "--group", "payload", "--reference", reference)
-run = subprocess.run([cli, "check", work, "frozen", actual], capture_output=True, text=True, timeout=30)
+run = subprocess.run([cli, "check", work, "frozen", actual, "--source", BASE / "predict.cc",
+                      "--source", BASE / "runner.cc", "--test-source", Path(__file__).resolve()],
+                     capture_output=True, text=True, timeout=30)
 if run.returncode not in (0, 1):
     raise RuntimeError(run.stderr)
 summary = json.loads(run.stdout)
